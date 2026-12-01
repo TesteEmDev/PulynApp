@@ -171,7 +171,7 @@ class AvatarCard extends StatelessWidget {
                     '$badge',
                     style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 10,
+                      fontSize: 12,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -248,7 +248,7 @@ class PulynButton extends StatelessWidget {
               child: CircularProgressIndicator(
                 strokeWidth: 2,
                 valueColor: AlwaysStoppedAnimation<Color>(
-                  isSecondary ? PulynColors.primary : Colors.white,
+                  isSecondary ? PulynColors.primaryTexto : Colors.white,
                 ),
               ),
             )
@@ -256,13 +256,13 @@ class PulynButton extends StatelessWidget {
       label: Text(isLoading ? 'Carregando...' : label),
       style: ElevatedButton.styleFrom(
         backgroundColor: backgroundColor ??
-            (isSecondary ? Colors.transparent : PulynColors.primary),
-        foregroundColor: isSecondary ? PulynColors.primary : Colors.white,
+            (isSecondary ? Colors.transparent : PulynColors.botao),
+        foregroundColor: isSecondary ? PulynColors.primaryTexto : Colors.white,
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: isSecondary
-              ? const BorderSide(color: PulynColors.primary, width: 2)
+              ? BorderSide(color: PulynColors.primaryTexto, width: 2)
               : BorderSide.none,
         ),
         elevation: isSecondary ? 0 : 4,
@@ -472,7 +472,7 @@ class ScoreBadge extends StatelessWidget {
             Text(
               label!,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 color: PulynColors.textMuted,
               ),
             ),
@@ -605,7 +605,7 @@ class ErrorState extends StatelessWidget {
           Text(
             'Algo deu errado',
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: PulynColors.danger,
+                  color: PulynColors.dangerTexto,
                   fontWeight: FontWeight.bold,
                 ),
           ),
@@ -653,6 +653,67 @@ class SkeletonLoader extends StatelessWidget {
       decoration: BoxDecoration(
         color: PulynColors.darkSurface,
         borderRadius: BorderRadius.circular(borderRadius),
+      ),
+    );
+  }
+}
+
+/// Lista de cartões vazios enquanto os dados carregam (ranking, filhos, etc.).
+/// `rolavel: false` para usar dentro de outra rolagem.
+class CartoesCarregando extends StatelessWidget {
+  final int itens;
+  final bool rolavel;
+
+  const CartoesCarregando({super.key, this.itens = 5, this.rolavel = true});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.builder(
+      padding: rolavel ? const EdgeInsets.all(16) : EdgeInsets.zero,
+      shrinkWrap: !rolavel,
+      physics: rolavel ? null : const NeverScrollableScrollPhysics(),
+      itemCount: itens,
+      itemBuilder: (context, index) => Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        height: 80,
+        decoration: BoxDecoration(
+          color: PulynColors.darkCard,
+          borderRadius: BorderRadius.circular(PulynMedidas.raioCartao),
+          border: Border.all(color: PulynColors.darkBorder),
+        ),
+      ),
+    );
+  }
+}
+
+/// Erro no meio da tela, com botão de tentar de novo quando houver o que refazer.
+class ErroCentralizado extends StatelessWidget {
+  final String mensagem;
+  final VoidCallback? onTentarNovamente;
+
+  const ErroCentralizado({super.key, required this.mensagem, this.onTentarNovamente});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.error_outline, size: 64, color: PulynColors.dangerTexto),
+            const SizedBox(height: 16),
+            Text(mensagem, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+            if (onTentarNovamente != null) ...[
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: onTentarNovamente,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Tentar Novamente'),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -838,12 +899,12 @@ class NotificationCard extends StatelessWidget {
                         color: PulynColors.primary.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: const Text(
+                      child: Text(
                         'Novo',
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          color: PulynColors.primary,
+                          color: PulynColors.primaryTexto,
                         ),
                       ),
                     ),

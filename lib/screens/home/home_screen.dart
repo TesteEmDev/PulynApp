@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_components.dart';
+import '../../widgets/ranking_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -94,7 +96,7 @@ final childrenRankingProvider = StreamProvider.autoDispose<List<Child>>((
 /// (ou se der erro sem dados) é falso, para o QR Code não piscar na tela por engano.
 @visibleForTesting
 bool hasNoChildren(AsyncValue<List<Child>> children) =>
-    children.hasValue && (children.value?.isEmpty ?? false);
+    children.hasValue && (children.valueOrNull?.isEmpty ?? false);
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -226,7 +228,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final semCriancaNoEvento = ref.watch(childrenProvider.select(
       (criancas) => eventoEscolhido != null &&
           criancas.hasValue &&
-          !(criancas.value ?? const <Child>[]).any((c) => c.eventoId == eventoEscolhido),
+          !(criancas.valueOrNull ?? const <Child>[]).any((c) => c.eventoId == eventoEscolhido),
     ));
 
     return Scaffold(
@@ -283,7 +285,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// zonas, planta e checkpoints (zonas e planta reagem a mapRefreshProvider;
   /// checkpoints têm cache próprio, por isso são limpos/invalidados na mão).
   Future<void> _handleRefresh(WidgetRef ref) async {
-    final eventoId = ref.read(activeEventProvider).value?['id'] as String?;
+    final eventoId = ref.read(activeEventProvider).valueOrNull?['id'] as String?;
 
     ref.read(childrenRefreshProvider.notifier).refresh();
     ref.read(checkpointsCacheProvider.notifier).clearCache();
@@ -342,11 +344,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       // Mantém a lista atual na tela enquanto recarrega em segundo plano
       // (a cada leitura o refresh dispara) — o spinner só vale na 1ª carga.
       skipLoadingOnReload: true,
-      loading: () => _buildLoadingList(),
-      error: (_, _) => _buildErrorRanking('Erro ao carregar ranking'),
+      loading: () => const CartoesCarregando(),
+      error: (_, _) => ErroCentralizado(mensagem: 'Erro ao carregar ranking'),
       data: (children) {
         if (children.isEmpty) {
-          return _buildEmptyState('Sem dados');
+          return EmptyState(icon: Icons.inbox_outlined, title: 'Sem dados');
         }
         final sorted = [...children]
           ..sort((a, b) => b.currentScore.compareTo(a.currentScore));
@@ -359,12 +361,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               final child = sorted[index];
               return Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: _buildRankingCard(
+                child: CartaoRankingCrianca(
+                  compacto: true,
                   position: index + 1,
                   nome: child.apelido.isNotEmpty ? child.apelido : child.nome,
                   score: child.currentScore,
                   teamColor: child.teamColor,
-                  medal: _getMedalForPosition(index),
+                  medal: medalhaDaPosicao(index),
                   isTop: index < 3,
                 ),
               );
@@ -386,8 +389,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return childrenState.when(
       skipLoadingOnReload: true,
-      loading: () => _buildLoadingList(),
-      error: (_, _) => _buildErrorRanking('Erro ao carregar times'),
+      loading: () => const CartoesCarregando(),
+      error: (_, _) => ErroCentralizado(mensagem: 'Erro ao carregar times'),
       data: (children) {
         final teamsMap = <String, (String, int, String)>{};
         for (final child in children) {
@@ -408,7 +411,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         }
 
         if (teamsMap.isEmpty) {
-          return _buildEmptyState('Sem times');
+          return EmptyState(icon: Icons.inbox_outlined, title: 'Sem times');
         }
 
         final sorted = teamsMap.entries.toList()
@@ -423,12 +426,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               final (teamName, totalScore, teamColor) = sorted[index].value;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: _buildTeamRankingCard(
+                child: CartaoRankingTime(
+                  compacto: true,
                   position: index + 1,
                   nome: teamName,
                   score: totalScore,
                   teamColor: teamColor,
-                  medal: _getMedalForPosition(index),
+                  medal: medalhaDaPosicao(index),
                   isTop: index < 3,
                 ),
               );
@@ -462,10 +466,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildEventHeader(context, activeEventAsync.value),
+        _buildEventHeader(context, activeEventAsync.valueOrNull),
         const SizedBox(height: 16),
 
-        _buildEventSelector(context, ref, activeEventAsync.value?['id'] as String?),
+        _buildEventSelector(context, ref, activeEventAsync.valueOrNull?['id'] as String?),
         childrenAsyncValue.when(
           // Sem isso, cada leitura trocava o mapa pelo spinner: o widget era
           // destruído e recriado (perdendo as posições animadas dos avatares).
@@ -487,8 +491,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               return _buildMapEmptyState();
             }
 
-            final activeEvent = activeEventAsync.value;
-            final activeGame = activeGameAsync.value;
+            final activeEvent = activeEventAsync.valueOrNull;
+            final activeGame = activeGameAsync.valueOrNull;
             final filhosDoEvento = _filhosDoEvento(children, activeEvent?['id'] as String?);
             if (filhosDoEvento.isEmpty) {
               return _buildMapEmptyState(
@@ -598,7 +602,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget _buildEventoDoVinculo(BuildContext context, WidgetRef ref) {
     final eventoId = ref.watch(linkEventIdProvider);
     if (eventoId == null) return const SizedBox.shrink();
-    final eventos = ref.watch(familyEventsProvider).value ?? const <Map<String, dynamic>>[];
+    final eventos = ref.watch(familyEventsProvider).valueOrNull ?? const <Map<String, dynamic>>[];
     final nome = eventos.where((e) => e['id'] == eventoId).map((e) => e['nome'] as String).firstOrNull;
     if (nome == null) return const SizedBox.shrink();
 
@@ -619,7 +623,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Evento atual', style: TextStyle(fontSize: 11, color: PulynColors.textSecondary)),
+                Text('Evento atual', style: TextStyle(fontSize: 12, color: PulynColors.textSecondary)),
                 Text(
                   nome,
                   overflow: TextOverflow.ellipsis,
@@ -737,15 +741,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       children: [
         Text(
           'MAPA DO BUFFET',
-          style: TextStyle(color: PulynColors.textSecondary, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1.2),
+          style: TextStyle(color: PulynColors.textSecondary, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2),
         ),
         const SizedBox(height: 4),
         Text(
           nome,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: PulynColors.primary,
+          style: TextStyle(
+            color: PulynColors.primaryTexto,
             fontSize: 28,
             fontWeight: FontWeight.w900,
             height: 1.1,
@@ -762,7 +766,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     String? eventoAtivo,
   ) {
     final eventos =
-        ref.watch(familyEventsProvider).value ?? const <Map<String, dynamic>>[];
+        ref.watch(familyEventsProvider).valueOrNull ?? const <Map<String, dynamic>>[];
     if (eventos.length < 2) return const SizedBox.shrink();
     final valorAtual = eventos.any((e) => e['id'] == eventoAtivo)
         ? eventoAtivo
@@ -795,7 +799,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             'EVENTO',
             style: TextStyle(
               color: PulynColors.textSecondary,
-              fontSize: 11,
+              fontSize: 12,
               fontWeight: FontWeight.w700,
               letterSpacing: 1.2,
             ),
@@ -900,7 +904,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: PulynColors.danger),
       ),
-      child: const Center(
+      child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -908,7 +912,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             SizedBox(height: 16),
             Text(
               'Erro ao carregar mapa',
-              style: TextStyle(color: PulynColors.danger),
+              style: TextStyle(color: PulynColors.dangerTexto),
             ),
           ],
         ),
@@ -1056,7 +1060,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     child: Text(
                       'Erro ao carregar',
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: PulynColors.danger,
+                        color: PulynColors.dangerTexto,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -1266,17 +1270,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 children: [
                   Text(
                     '${child.currentScore}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
-                      color: PulynColors.accent,
+                      color: PulynColors.accentTexto,
                     ),
                   ),
                   const SizedBox(width: 2),
                   Text(
                     'pts',
                     style: TextStyle(
-                      fontSize: 10,
+                      fontSize: 12,
                       color: PulynColors.textMuted,
                     ),
                   ),
@@ -1295,251 +1299,4 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  String _getMedalForPosition(int index) {
-    switch (index) {
-      case 0:
-        return '🥇';
-      case 1:
-        return '🥈';
-      case 2:
-        return '🥉';
-      default:
-        return '${index + 1}';
-    }
-  }
-
-  Widget _buildRankingCard({
-    required int position,
-    required String nome,
-    required int score,
-    required String teamColor,
-    required String medal,
-    required bool isTop,
-  }) {
-    final cor = Color(int.parse('0xFF${teamColor.replaceFirst('#', '')}'));
-
-    return Container(
-      decoration: BoxDecoration(
-        color: isTop ? PulynColors.darkSurface : PulynColors.darkCard,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isTop ? PulynColors.primary : PulynColors.darkBorder,
-          width: isTop ? 2 : 1,
-        ),
-      ),
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              color: cor,
-              borderRadius: BorderRadius.circular(27),
-            ),
-            child: Center(
-              child: Text(
-                medal,
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  nome,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: PulynColors.textPrimary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  'Posição #$position',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: PulynColors.textMuted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              color: PulynColors.primary.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: PulynColors.primary.withValues(alpha: 0.5),
-              ),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  '$score',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: PulynColors.primary,
-                  ),
-                ),
-                Text(
-                  'pts',
-                  style: TextStyle(fontSize: 11, color: PulynColors.textMuted),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTeamRankingCard({
-    required int position,
-    required String nome,
-    required int score,
-    required String teamColor,
-    required String medal,
-    required bool isTop,
-  }) {
-    final cor = Color(int.parse('0xFF${teamColor.replaceFirst('#', '')}'));
-
-    return Container(
-      decoration: BoxDecoration(
-        color: isTop ? PulynColors.darkSurface : PulynColors.darkCard,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isTop ? PulynColors.primary : PulynColors.darkBorder,
-          width: isTop ? 2 : 1,
-        ),
-      ),
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              color: cor,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Center(
-              child: Text(
-                medal,
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  nome,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: PulynColors.textPrimary,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  'Pontos totais',
-                  style: TextStyle(fontSize: 12, color: PulynColors.textMuted),
-                ),
-              ],
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '$score',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: PulynColors.accent,
-                ),
-              ),
-              Text(
-                'pontos',
-                style: TextStyle(fontSize: 11, color: PulynColors.textMuted),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLoadingList() {
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: 5,
-      itemBuilder: (context, index) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Container(
-          decoration: BoxDecoration(
-            color: PulynColors.darkCard,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: PulynColors.darkBorder),
-          ),
-          height: 80,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildErrorRanking(String mensagem) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.error_outline, size: 64, color: PulynColors.danger),
-          const SizedBox(height: 16),
-          Text(
-            mensagem,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(String mensagem) {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.inbox_outlined,
-            size: 64,
-            color: PulynColors.textMuted,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            mensagem,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-        ],
-      ),
-    );
-  }
 }
